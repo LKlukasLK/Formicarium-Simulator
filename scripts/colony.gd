@@ -4,6 +4,7 @@ extends RefCounted
 ## Estrés, azúcar y proteína van de 0 (bien) a 1 (fatal).
 
 const SPECIES := preload("res://data/species.gd").SPECIES
+const Bugs := preload("res://data/bugs.gd")
 const STAGES := ["huevo", "larva", "pupa"]
 const WATER_DAYS := {"poca": 25.0, "media": 60.0, "mucha": 90.0} # días que dura el agua a 22 °C
 const LAYING_DAYS := 12.0 # la primera puesta se reparte en unos 12 días
@@ -39,7 +40,8 @@ static func new_tube(slot: int, tube_id: String, water: String, cotton: String) 
 		"mites": false, "mite_acc": 0.0, "eat_acc": 0.0, "die_acc": 0.0,
 		"home": "tubo", "moving": "", "move_p": 0.0, "nest_water": 0.0, "nest_water_total": 0.0,
 		"majors": 0, "major_acc": 0.0, "waste": 0.0, "hibernating": false, "hib_days": 0.0, "fertility": 1.0,
-		"alates": 0, "alates_day": -1000}
+		"alates": 0, "alates_day": -1000,
+		"bugs": [], "bug_acc": 0.0, "dish": -1.0} # bichos sueltos en la zona de forrajeo y días de agua del bebedero (-1 = sin él)
 
 
 ## Añade los campos de la fase 7 a tubos de partidas anteriores.
@@ -88,7 +90,12 @@ static func step(c: Dictionary, hours: float, temp: float, lamp_on := false, mon
 	c.age_h += hours
 
 	# agua: con calor se evapora antes
-	c.water_left = maxf(0.0, c.water_left - hours / 24.0 * maxf(0.5, temp / 22.0))
+	# con el bebedero lleno beben de él y el nido se seca más despacio
+	c.water_left = maxf(0.0, c.water_left - hours / 24.0 * maxf(0.5, temp / 22.0) * (0.6 if c.dish > 0.0 else 1.0))
+	if c.dish > 0.0:
+		c.dish = maxf(0.0, c.dish - hours / 24.0 * maxf(0.5, temp / 22.0))
+		if c.dish == 0.0:
+			_warn(c, ev, "bebedero", "El bebedero de %s se ha quedado sin agua. Rellénalo." % sp_name)
 	if c.water_left <= 0.0:
 		c.dry_hours += hours
 		_warn(c, ev, "seco", ("¡El tubo de %s se ha quedado sin agua! Múdala a un tubo nuevo." if c.home == "tubo"
@@ -183,6 +190,8 @@ static func step(c: Dictionary, hours: float, temp: float, lamp_on := false, mon
 		c.eat_acc -= 1.0
 		_remove_one(c, "huevo")
 
+	_hunt(c, days, ev, sp_name)
+
 	# alados: una colonia grande los cría en su época de vuelo, una vez al año
 	if month > 0 and month in sp.months and c.workers >= ALATES_FROM and today - c.alates_day > 300 and not c.hibernating:
 		c.alates = mini(20, c.workers / 10)
@@ -239,6 +248,65 @@ static func step(c: Dictionary, hours: float, temp: float, lamp_on := false, mon
 				b.s = STAGES[i + 1]
 				b.p = 0.0
 	return ev
+
+
+## Bichos vivos de la zona de forrajeo: las obreras los cazan (las mayores y soldados cuentan doble) y la
+## araña mata obreras mientras vive. Los cazados quedan muertos en la arena hasta que se limpia.
+static func _hunt(c: Dictionary, days: float, ev: Array, sp_name: String) -> void:
+	for b in c.bugs:
+		if b.dead:
+			continue
+		var d: Dictionary = Bugs.BUGS[b.k]
+		if c.workers > 0 and not c.hibernating:
+			b.hp -= days * minf(c.workers + c.majors, 12.0) * 0.25
+		if d.bite > 0.0 and c.workers > 0:
+			c.bug_acc += days * d.bite
+			while c.bug_acc >= 1.0 and c.workers > 0:
+				c.bug_acc -= 1.0
+				c.workers -= 1
+				c.majors = mini(c.majors, c.workers)
+				c.waste += 1.0
+				_warn(c, ev, "arana", "¡%s está matando obreras de %s!" % [d.a.capitalize(), sp_name])
+		if b.hp <= 0.0:
+			b.dead = true
+			ev.append("Las obreras de %s han cazado %s." % [sp_name, d.a])
+	if not c.bugs.any(func(b): return not b.dead and Bugs.BUGS[b.k].bite > 0.0):
+		c.warned.erase("arana")
+
+
+## Suelta un bicho vivo en la zona de forrajeo. Devuelve "" o por qué no se puede.
+static func add_bug(c: Dictionary, kind: String) -> String:
+	if c.get("queen", "") != "viva":
+		return "No hay colonia"
+	if c.home == "tubo" or c.moving != "":
+		return "Los bichos van en la zona de forrajeo: primero muda la colonia a un hormiguero"
+	if c.bugs.filter(func(b): return not b.dead).size() >= Bugs.MAX_LIVE:
+		return "Ya hay %d bichos vivos sueltos: espera a que los cacen" % Bugs.MAX_LIVE
+	c.bugs.append({"k": kind, "hp": Bugs.BUGS[kind].hp, "dead": false})
+	return ""
+
+
+## Pone o rellena el bebedero de la zona de forrajeo.
+static func fill_dish(c: Dictionary) -> String:
+	if c.get("queen", "") != "viva":
+		return "No hay colonia"
+	if c.home == "tubo" or c.moving != "":
+		return "El bebedero va en la zona de forrajeo de un hormiguero"
+	c.dish = Bugs.DISH_DAYS
+	c.warned.erase("bebedero")
+	return ""
+
+
+## Bichos sueltos, para la vista de observación: "Sueltos: grillo vivo, araña · Cazados: mosca".
+static func bugs_text(c: Dictionary) -> String:
+	var t := ""
+	for dead in [false, true]:
+		var names: Array = c.bugs.filter(func(b): return b.dead == dead).map(func(b): return Bugs.BUGS[b.k].name.to_lower())
+		if not names.is_empty():
+			t += (" · " if t != "" else "") + ("Cazados: " if dead else "Sueltos: ") + ", ".join(names)
+	if c.dish >= 0.0:
+		t += (" · " if t != "" else "") + "Bebedero: %d días de agua" % int(ceil(c.dish))
+	return t
 
 
 static func _remove_one(c: Dictionary, stage: String) -> void:
@@ -319,6 +387,7 @@ static func end_winter(c: Dictionary) -> Array:
 static func clean(c: Dictionary) -> void:
 	c.leftover = -1.0
 	c.waste = 0.0
+	c.bugs = c.bugs.filter(func(b): return not b.dead) # también se retiran los bichos cazados
 	c.stress = minf(1.0, c.stress + 0.1)
 
 

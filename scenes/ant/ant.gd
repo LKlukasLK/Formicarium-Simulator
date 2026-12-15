@@ -19,6 +19,7 @@ var _pause := 0.0
 var spooked := 0 # veces que intentaste capturarla y fallaste
 var path := PackedVector3Array() # ruta de ida y vuelta (rastro de feromonas); vacía = paseo libre
 var carry_color := Color.TRANSPARENT # lo que trae de vuelta (comida o basura)
+var prey: Node3D # bicho de la zona de forrajeo al que persigue; muerto, se queda rondándolo
 var _pi := 0
 var _pdir := 1
 var _carry: MeshInstance3D
@@ -65,6 +66,9 @@ func _process(delta: float) -> void:
 	if _pause > 0.0:
 		_pause -= delta
 		return
+	if prey != null:
+		_hunt(delta)
+		return
 	if not path.is_empty():
 		_walk_path(delta)
 		return
@@ -99,6 +103,26 @@ func _walk_path(delta: float) -> void:
 		heading = atan2(-to.z, to.x)
 	rotation.y = heading
 	rotation.z = atan2(to.y, Vector2(to.x, to.z).length()) # se inclina en las cuestas y los puentes
+
+
+## Va a por el bicho y, al alcanzarlo, le da vueltas mordiéndolo. Si muere, se queda alrededor.
+func _hunt(delta: float) -> void:
+	if not is_instance_valid(prey):
+		prey = null
+		return
+	if prey.dead:
+		home = prey.position
+		radius = length * 1.5
+		prey = null
+		return
+	var to := prey.position - position
+	to.y = 0.0
+	if to.length() > length * 0.9:
+		heading = atan2(-to.z, to.x)
+		position += to.normalized() * length * 3.5 * delta
+	else:
+		heading += _rng.randf_range(-8.0, 8.0) * delta # forcejea pegada al bicho
+	rotation.y = heading
 
 
 ## Se asusta: corre en línea recta un rato y se aleja de su sitio.

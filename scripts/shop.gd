@@ -18,9 +18,13 @@ func _ready() -> void:
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", UiTheme.ACCENT)
 	add_child(title)
-	catalog.position = Vector2(30, 56)
 	catalog.add_theme_constant_override("separation", 3)
-	add_child(catalog)
+	var scroll := ScrollContainer.new() # el catálogo no cabe en pantalla: rueda del ratón para ver el resto
+	scroll.position = Vector2(30, 56)
+	scroll.custom_minimum_size = Vector2(740, get_viewport_rect().size.y - 56 - 40)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.add_child(catalog)
+	add_child(scroll)
 	side.position = Vector2(790, 56)
 	side.custom_minimum_size = Vector2(340, 0)
 	add_child(side)

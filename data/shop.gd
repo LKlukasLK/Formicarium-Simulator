@@ -43,4 +43,17 @@ const CATALOG := [
 		"desc": "Dos módulos unidos por puentes. 800 obreras y se calman antes. Humedecer cada ~15 días."},
 	{"id": "hormiguero_acrilico", "name": "Hormiguero de acrílico", "price": 45.0, "days": 4,
 		"desc": "500 obreras. Torre de agua (~30 días) y film rojo."},
+	# bichos vivos y bebedero para la zona de forrajeo de los hormigueros
+	{"id": "grillo_vivo", "name": "Grillo vivo", "price": 1.0, "days": 2,
+		"desc": "Para la zona de forrajeo de un hormiguero: salta y las obreras lo cazan."},
+	{"id": "cochinilla", "name": "Cochinilla", "price": 0.5, "days": 2,
+		"desc": "Lenta pero acorazada: cuesta cazarla."},
+	{"id": "tenebrio", "name": "Gusano de la harina", "price": 0.5, "days": 2,
+		"desc": "Presa fácil para colonias pequeñas."},
+	{"id": "mosca", "name": "Mosca", "price": 0.5, "days": 2,
+		"desc": "Rápida, pero cae enseguida."},
+	{"id": "arana", "name": "Araña", "price": 2.0, "days": 2,
+		"desc": "Se defiende: mata obreras hasta que la cazan. Solo para colonias grandes."},
+	{"id": "bebedero", "name": "Bebedero", "price": 3.0, "days": 2,
+		"desc": "Tapón con agua para la zona de forrajeo: el hormiguero se seca más despacio. Dura ~7 días."},
 ]

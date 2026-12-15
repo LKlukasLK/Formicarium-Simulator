@@ -20,7 +20,7 @@ Busca reinas en el jardín según la estación y el tiempo, críalas en casa en 
 | E | Levantar piedras, hablar, usar el mercado; en casa: tubos, reinas, cuidados y mesa de cruces |
 | F | Capturar una hormiga |
 | L / M | Flexo / manta térmica |
-| V | En casa: observar de cerca un tubo u hormiguero (arrastrar para girar, rueda para acercar) |
+| V | En casa: observar de cerca un tubo u hormiguero (arrastrar para girar, rueda para acercar, Espacio para ver la zona de forrajeo) |
 | Tab | Enciclopedia ([H] especies híbridas) |
 | T / J / K | Tienda / misiones (elige el objetivo con [Seguir]) / árbol de cruces |
 | O | Ocultar o mostrar el objetivo |

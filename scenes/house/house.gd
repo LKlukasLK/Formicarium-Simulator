@@ -35,11 +35,13 @@ var furniture := {} # id → mueble ya montado en la habitación
 var lab: Node3D # mesa de cruces, cuando llega
 var trophy: Node3D # la prismática bajo campana, al acabar los cruces
 const HYBRIDS := preload("res://data/hybrids.gd")
+const Bugs := preload("res://data/bugs.gd")
 var lamp: SpotLight3D
 var _setup := {"tube": "tubo_16", "water": "media", "cotton": "apretado"}
 var obs_cam := Camera3D.new() # vista de observación [V]
 var obs_slot := -1
 var _orbit := Vector3.ZERO # giro, inclinación, distancia de la vista de observación
+var _on_arena := false # Espacio: la vista se centra en la zona de forrajeo en vez de en el nido
 
 
 func _ready() -> void:
@@ -447,7 +449,9 @@ func handle_key(key: Key) -> bool:
 # ---------------------------------------------------------------- vista de observación [V]
 
 ## Encuadre de cada tipo: [punto a mirar (en el hueco), giro, inclinación, distancia].
-static func observe_frame(c: Dictionary) -> Array:
+static func observe_frame(c: Dictionary, arena := false) -> Array:
+	if arena and has_arena(c): # de cerca sobre la zona de forrajeo: bichos, bebedero y cazadoras
+		return [Vector3(0, -0.008, 0), 0.0, 0.85, 0.16]
 	var nest_mid := Vector3(0, TubeView.DESK, TubeView.NEST_Z / 2.0) # hormiguero y zona de forrajeo a la vez
 	if c.home == "tubo":
 		if c.moving != "": # mudanza: tubo y hormiguero
@@ -461,6 +465,11 @@ static func observe_frame(c: Dictionary) -> Array:
 	return [nest_mid, 0.0, 1.3, 0.42] # yeso y acrílico: casi desde arriba
 
 
+## Solo los hormigueros ya mudados tienen zona de forrajeo (donde estaba el tubo).
+static func has_arena(c: Dictionary) -> bool:
+	return c.home != "tubo" and c.moving == ""
+
+
 func observing() -> bool:
 	return obs_slot >= 0
 
@@ -468,6 +477,7 @@ func observing() -> bool:
 func observe(s: int) -> void:
 	var f := observe_frame(GameState.colony_at(s))
 	obs_slot = s
+	_on_arena = false
 	_orbit = Vector3(f[1], f[2], f[3])
 	_place_obs_cam()
 	obs_cam.make_current()
@@ -488,7 +498,12 @@ func observe_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_V, KEY_ESCAPE]:
 		stop_observing()
 		return
-	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE \
+			and has_arena(GameState.colony_at(obs_slot)):
+		_on_arena = not _on_arena
+		var f := observe_frame(GameState.colony_at(obs_slot), _on_arena)
+		_orbit = Vector3(f[1], f[2], f[3])
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_orbit.x = clampf(_orbit.x - event.relative.x * 0.006, -1.3, 1.3)
 		_orbit.y = clampf(_orbit.y + event.relative.y * 0.006, 0.05, 1.5)
 	elif event is InputEventMouseButton and event.pressed:
@@ -503,7 +518,7 @@ func observe_input(event: InputEvent) -> void:
 
 func _place_obs_cam() -> void:
 	var t: Node3D = tubes[obs_slot]
-	var target: Vector3 = t.to_global(observe_frame(GameState.colony_at(obs_slot))[0])
+	var target: Vector3 = t.to_global(observe_frame(GameState.colony_at(obs_slot), _on_arena)[0])
 	var off := Basis.from_euler(Vector3(-_orbit.y, _orbit.x, 0)) * Vector3(0, 0, _orbit.z) # la cara de delante mira a +z
 	obs_cam.global_position = target + t.global_basis * off
 	obs_cam.look_at(target, Vector3.UP)
@@ -515,8 +530,9 @@ func _update_observation(delta: float) -> void:
 		stop_observing()
 		return
 	GameState.disturb(obs_slot, delta) # como con la lupa: mirar de cerca las molesta (salvo con cartón)
-	Hud.set_status("Observando · arrastra para girar · rueda para acercar · V o Esc para salir\n"
-		+ Colony.summary(c, true) + "\n" + Colony.health(c))
+	Hud.set_status("Observando · arrastra para girar · rueda para acercar%s · V o Esc para salir\n" % (
+		(" · Espacio: " + ("ver el nido" if _on_arena else "ver la zona de forrajeo")) if has_arena(c) else "")
+		+ Colony.summary(c, true) + "\n" + Colony.health(c) + ("\n" + Colony.bugs_text(c) if Colony.bugs_text(c) != "" else ""))
 
 
 ## Con lupa (zoom) se ve todo el detalle del tubo, pero las estresa.
@@ -704,7 +720,25 @@ func show_colony(s: int) -> void:
 				var err := g.feed(s, f[0])
 				show_toast(err if err != "" else "Les has dado de comer")
 				show_colony(s)])
-		if c.leftover >= 0.0:
+		if c.home != "tubo" and c.moving == "": # zona de forrajeo: bichos vivos y bebedero
+			for k in Bugs.BUGS:
+				var n := int(g.inventory.get(k, 0))
+				if n > 0:
+					rows.append(["Soltar %s en la zona de forrajeo (tienes %d)" % [Bugs.BUGS[k].a, n], func():
+						var err := g.release_bug(s, k)
+						show_toast(err if err != "" else "Suelto en la zona de forrajeo. Pulsa [V] para ver cómo lo cazan.")
+						show_colony(s)])
+			if c.dish >= 0.0:
+				rows.append(["Rellenar el bebedero (le queda agua para %d días)" % int(ceil(c.dish)), func():
+					g.fill_dish(s)
+					show_toast("Bebedero lleno")
+					show_colony(s)])
+			elif g.has_item("bebedero"):
+				rows.append(["Poner el bebedero en la zona de forrajeo (el hormiguero se secará más despacio)", func():
+					var err := g.fill_dish(s)
+					show_toast(err if err != "" else "Bebedero puesto")
+					show_colony(s)])
+		if c.leftover >= 0.0 or c.bugs.any(func(b): return b.dead):
 			rows.append(["Retirar los restos de comida (las molesta un poco)" if c.home == "tubo"
 				else "Limpiar la zona de forrajeo", func():
 				g.clean_leftovers(s)

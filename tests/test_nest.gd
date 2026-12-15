@@ -2,6 +2,7 @@ extends Node
 # Ejecutar: godot --headless res://tests/test_nest.tscn
 
 const Colony := preload("res://scripts/colony.gd")
+const Bug := preload("res://scenes/ant/bug.gd")
 
 
 func col(workers: int, tube := "tubo_16") -> Dictionary:
@@ -115,5 +116,36 @@ func _ready() -> void:
 		var moving: int = house.tubes[1].get_child_count()
 		k2.move_p = 0.99; g.tick_colonies(24.0); house._process(0.0)
 		assert(k2.home == kind and moving > 20 and house.tubes[1].get_child_count() > 20, kind)
+	# Bichos vivos en la zona de forrajeo: solo en hormigueros, las obreras los cazan y la araña mata obreras
+	var bare := col(10)
+	assert(Colony.add_bug(bare, "grillo_vivo") != "", "en un tubo no hay zona de forrajeo")
+	var hunt := col(10); hunt.home = "yeso"; hunt.water_left = 99.0; hunt.water_total = 99.0
+	assert(Colony.add_bug(hunt, "grillo_vivo") == "" and Colony.add_bug(hunt, "arana") == "")
+	for h in 24 * 3:
+		Colony.step(hunt, 1.0, 22.0)
+	assert(hunt.bugs.all(func(b): return b.dead), "a los 3 días los han cazado a los dos")
+	assert(hunt.workers < 10 and hunt.workers >= 8, "la araña ha matado alguna obrera: %d" % hunt.workers)
+	for k in 4: Colony.add_bug(hunt, "mosca")
+	assert(Colony.add_bug(hunt, "mosca") != "", "como mucho 4 vivos a la vez")
+	Colony.clean(hunt)
+	assert(hunt.bugs.size() == 4, "limpiar retira solo los cazados")
+	# Bebedero: el hormiguero se seca más despacio mientras tiene agua
+	var dish := col(10); dish.home = "yeso"; dish.water_left = 10.0; dish.water_total = 10.0
+	var dry := col(10); dry.home = "yeso"; dry.water_left = 10.0; dry.water_total = 10.0
+	assert(Colony.fill_dish(dish) == "" and Colony.fill_dish(bare) != "")
+	Colony.step(dish, 24.0 * 5, 22.0); Colony.step(dry, 24.0 * 5, 22.0)
+	assert(dish.water_left > dry.water_left and dish.dish > 0.0, "con bebedero dura más el agua del nido")
+	# En la casa: se compran, se sueltan desde el menú y se dibujan
+	g.colonies = [hunt]; hunt.slot = 1
+	g.inventory = {"tenebrio": 1, "bebedero": 1}
+	hunt.bugs = []
+	assert(g.release_bug(1, "tenebrio") == "" and not g.has_item("tenebrio"))
+	assert(g.fill_dish(1) == "" and not g.has_item("bebedero") and g.fill_dish(1) == "", "poner gasta el bebedero; rellenar no")
+	assert(g.item("arana").price > 0.0 and g.item("bebedero").price > 0.0)
+	house._process(0.0)
+	assert(house.tubes[1].get_children().any(func(n): return n is Bug), "el gusano se dibuja")
+	var stored: Dictionary = JSON.parse_string(JSON.stringify(hunt)) # se guarda en la partida tal cual
+	Colony.upgrade(stored)
+	assert(stored.bugs.size() == 1 and stored.dish > 0.0)
 	print("OK hormiguero")
 	get_tree().quit()

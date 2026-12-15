@@ -6,6 +6,7 @@ extends Node3D
 const Ant := preload("res://scenes/ant/ant.gd")
 const Tex := preload("res://scripts/tex.gd")
 const Colony := preload("res://scripts/colony.gd")
+const Bug := preload("res://scenes/ant/bug.gd")
 const L := 0.15 # largo del tubo (m)
 const WATER_LEN := {"poca": 0.03, "media": 0.045, "mucha": 0.08}
 const PLUG := 0.015
@@ -49,7 +50,7 @@ func refresh(c: Dictionary) -> void:
 		Colony.count(c, "huevo"), Colony.count(c, "larva"), Colony.count(c, "pupa"), mini(c.workers, MAX_SHOWN),
 		c.covered, c.mites, c.leftover >= 0.0, c.leftover > 2.0, c.workers > 0 and c.sugar < 0.3,
 		c.home, c.moving, int(c.move_p * 5.0), mini(c.majors, 10), int(minf(c.waste, 12.0) / 3.0), c.hibernating,
-		mini(c.alates, 8)])
+		mini(c.alates, 8), c.bugs.map(func(b): return [b.k, b.dead]), c.dish > 0.0, c.dish >= 0.0])
 	if sig == _sig:
 		return
 	_sig = sig
@@ -200,6 +201,7 @@ func _build_nest(c: Dictionary, kind: String, sp: Dictionary, workers: int, with
 
 
 const BIN := Vector3(-0.055, -0.0077, 0.022) # basurero: esquina de la zona de forrajeo
+const DISH := Vector3(-0.045, -0.0077, -0.017) # bebedero, al otro lado de la entrada
 
 
 ## Reparto de tareas según lo que necesita la colonia.
@@ -254,8 +256,31 @@ func _build_arena(c: Dictionary, sp: Dictionary) -> void:
 		_cyl_z(0.003, HANG_Z + 0.012, -size.z / 2.0, Vector3(0.05, DESK + 0.01, 0))
 	elif c.home != "puentes": # el de puentes llega por su propio puente
 		_cyl_z(0.003, NEST_Z + NEST_SIZE.z / 2.0, -size.z / 2.0, Vector3(0.05, DESK + 0.01, 0)) # tubito al nido
+	if c.dish >= 0.0: # bebedero: tapón con agua
+		_cyl_y(0.008, 0.004, DISH + Vector3(0, 0.002, 0), Color(0.9, 0.9, 0.92), false)
+		if c.dish > 0.0:
+			_cyl_y(0.0068, 0.0005, DISH + Vector3(0, 0.0038, 0), Color(0.55, 0.75, 0.95, 0.6), true)
+	var bugs := []
+	for i in c.bugs.size(): # bichos sueltos: andan por la arena; los cazados, patas arriba
+		var b: Dictionary = c.bugs[i]
+		var bug := Bug.new().setup(b.k, Rect2(-0.062, -0.028, 0.124, 0.056), floor_y, b.dead, int(c.slot) * 31 + i)
+		add_child(bug)
+		bugs.append(bug)
 	if c.queen != "viva":
 		return
+	if c.workers > 0 and not c.hibernating:
+		var free := mini(c.workers, MAX_SHOWN)
+		for bug in bugs: # cazadoras: hasta 3 por bicho, salen por la entrada de la arena
+			for k in mini(3, free):
+				var w := Ant.new().setup(sp, _caste(c, sp, k, 3), Vector3(0.05, -0.0077, -0.03), 0.004)
+				w.scale_factor = 1.0
+				w.position += Vector3(_rng.randf_range(-0.01, 0.01), 0, _rng.randf_range(0.0, 0.01))
+				w.prey = bug
+				add_child(w)
+			free -= 3
+		if c.dish > 0.0: # un par bebiendo
+			for k in mini(2, c.workers):
+				_worker(sp, DISH + Vector3(0, 0.0003, 0), 0.009, INF)
 	if c.workers > 0 and c.sugar < 0.3:
 		_blob(0.003, Vector3(1.4, 0.5, 1.2), Vector3(-0.03, floor_y + 0.001, 0.01), Color(0.85, 0.55, 0.1))
 	if c.leftover >= 0.0:

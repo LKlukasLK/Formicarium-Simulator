@@ -365,6 +365,28 @@ func release_alates(slot: int) -> String:
 	return ""
 
 
+## Suelta un bicho vivo comprado en la zona de forrajeo del hormiguero.
+func release_bug(slot: int, kind: String) -> String:
+	if not has_item(kind):
+		return "No te queda: %s (cómpralo en la tienda)" % item(kind).name.to_lower()
+	var err := Colony.add_bug(colony_at(slot), kind)
+	if err == "":
+		_use(kind)
+	return err
+
+
+## Pone el bebedero (gasta uno) o rellena el que ya hay (gratis).
+func fill_dish(slot: int) -> String:
+	var c := colony_at(slot)
+	var new: bool = c.get("dish", -1.0) < 0.0
+	if new and not has_item("bebedero"):
+		return "No tienes bebedero (cómpralo en la tienda)"
+	var err := Colony.fill_dish(c)
+	if err == "" and new:
+		_use("bebedero")
+	return err
+
+
 func clean_leftovers(slot: int) -> void:
 	Colony.clean(colony_at(slot))
 
