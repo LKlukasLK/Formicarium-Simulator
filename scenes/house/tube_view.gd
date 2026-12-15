@@ -42,6 +42,16 @@ const ARENA_TOP := Vector3(0.05, 0.014, -0.035) # borde de la pared de atrás de
 
 var _sig := ""
 var _rng := RandomNumberGenerator.new()
+# Rastro de feromonas de la zona de forrajeo: rejilla de celdas de 2 mm que dejan las que vuelven con comida
+# y que se evapora sola. Sigue ahí aunque se vuelva a dibujar el hueco.
+const ARENA := Rect2(-0.068, -0.033, 0.136, 0.066) # x/z de la arena por dentro del cristal
+const ARENA_DOOR := Vector3(0.05, -0.0077, -0.03) # por aquí entra el tubito del nido
+const CELL := 0.002
+const PHER_LIFE := 60.0 # segundos: en ese tiempo un rastro sin repasar baja a un tercio
+var _pher := PackedFloat32Array()
+var _foods := [] # [posición, color]: comida que hay en la arena para las que buscan
+var _trail: MultiMesh
+var _trail_t := 0.0
 
 
 ## Vuelve a dibujar solo si algo visible ha cambiado.
@@ -54,6 +64,7 @@ func refresh(c: Dictionary) -> void:
 	if sig == _sig:
 		return
 	_sig = sig
+	_foods = []
 	for ch in get_children():
 		ch.queue_free()
 	if c.is_empty():
@@ -194,9 +205,8 @@ func _build_nest(c: Dictionary, kind: String, sp: Dictionary, workers: int, with
 		var ch: Array = CHAMBERS[i % CHAMBERS.size()]
 		match tasks[i]:
 			"cria": _worker(sp, home, minf(main[2], main[3]) * 0.3, INF, caste)
-			"forrajear": _worker(sp, home, 0.0, INF, caste, _arena_route(_food_spot(c)), Color(0.85, 0.55, 0.1))
+			"forrajear", "explorar": _forager(sp, caste, _arena_route(ARENA_DOOR))
 			"basura": _worker(sp, home, 0.0, INF, caste, _arena_route(BIN), Color(0.25, 0.18, 0.1))
-			"explorar": _worker(sp, Vector3(0, -0.0077, 0), 0.04, 0.03, caste)
 			_: _worker(sp, Vector3(ch[0], y, NEST_Z + ch[1]), minf(ch[2], ch[3]) / 2.0, INF, caste)
 
 
@@ -242,7 +252,8 @@ func _arena_route(to: Vector3) -> PackedVector3Array:
 	for i in [0, 1, 2]:
 		pts.append(Vector3(CHAMBERS[i][0], NEST_FLOOR, NEST_Z + CHAMBERS[i][1]))
 	return pts + PackedVector3Array([Vector3(NEST_EXIT.x, NEST_FLOOR, NEST_Z + NEST_EXIT.y),
-		Vector3(0.05, tube_y, NEST_Z + 0.062), Vector3(0.05, tube_y, -0.036), Vector3(0.05, -0.0077, -0.03), to])
+		Vector3(0.05, tube_y, NEST_Z + 0.062), Vector3(0.05, tube_y, -0.036), ARENA_DOOR]) \
+		+ (PackedVector3Array([to]) if to != ARENA_DOOR else PackedVector3Array())
 
 
 ## Zona de forrajeo donde estaba el tubo: arena, paredes de cristal, comida, basurero y rastro.
@@ -283,18 +294,18 @@ func _build_arena(c: Dictionary, sp: Dictionary) -> void:
 				_worker(sp, DISH + Vector3(0, 0.0003, 0), 0.009, INF)
 	if c.workers > 0 and c.sugar < 0.3:
 		_blob(0.003, Vector3(1.4, 0.5, 1.2), Vector3(-0.03, floor_y + 0.001, 0.01), Color(0.85, 0.55, 0.1))
+		_foods.append([Vector3(-0.03, ARENA_DOOR.y, 0.01), Color(0.85, 0.55, 0.1)])
 	if c.leftover >= 0.0:
-		_blob(0.004, Vector3(1.8, 0.8, 1), Vector3(0.02, floor_y + 0.002, -0.01),
-			Color(0.2, 0.15, 0.08) if c.leftover > 2.0 else Color(0.5, 0.35, 0.15))
+		var rot: Color = Color(0.2, 0.15, 0.08) if c.leftover > 2.0 else Color(0.5, 0.35, 0.15)
+		_blob(0.004, Vector3(1.8, 0.8, 1), Vector3(0.02, floor_y + 0.002, -0.01), rot)
+		_foods.append([Vector3(0.02, ARENA_DOOR.y, -0.01), rot])
+	for bug in bugs: # los cazados también: se llevan trocitos
+		if bug.dead:
+			_foods.append([Vector3(bug.position.x, ARENA_DOOR.y, bug.position.z), Color(0.35, 0.25, 0.15)])
 	for i in mini(int(c.waste), 14): # basurero
 		_blob(0.0015, Vector3(1.3, 0.7, 1), BIN + Vector3(_rng.randf_range(-0.006, 0.006), 0.0008, _rng.randf_range(-0.006, 0.006)),
 			Color(0.25, 0.18, 0.1))
-	if c.workers > 0 and not c.hibernating and (c.sugar < 0.3 or c.leftover >= 0.0): # rastro de feromonas hasta la comida
-		var a := Vector3(0.05, floor_y + 0.0002, -0.03)
-		var b := _food_spot(c)
-		for k in 12:
-			var p := a.lerp(b, k / 11.0)
-			_box(Vector3(p.x, floor_y + 0.0002, p.z), Vector3(0.002, 0.0002, 0.002), Color(0.6, 0.35, 0.8, 0.5), true)
+	_build_trail(floor_y)
 
 
 ## Hormiguero colgante: soporte metálico, trasera de corcho, relleno con cámaras y cristal delante.
@@ -347,9 +358,8 @@ func _build_hanging(c: Dictionary, sp: Dictionary, workers: int, with_queen: boo
 		var ch: Array = HANG_CH[i % HANG_CH.size()]
 		match tasks[i]:
 			"cria": _worker(sp, floors[0], main[2] * 0.3, 0.0, caste)
-			"forrajear": _worker(sp, floors[0], 0.0, 0.0, caste, out + PackedVector3Array([_food_spot(c)]), Color(0.85, 0.55, 0.1))
+			"forrajear", "explorar": _forager(sp, caste, out)
 			"basura": _worker(sp, floors[0], 0.0, 0.0, caste, out + PackedVector3Array([BIN]), Color(0.25, 0.18, 0.1))
-			"explorar": _worker(sp, Vector3(0, -0.0077, 0), 0.04, 0.03, caste)
 			_:
 				if i % 4 == 3: # unas cuantas suben y bajan por las galerías
 					_worker(sp, floors[0], 0.0, 0.0, caste, climb)
@@ -403,9 +413,8 @@ func _build_bridges(c: Dictionary, sp: Dictionary, workers: int, with_queen: boo
 		var ch: Array = MOD_CH[i % MOD_CH.size()]
 		match tasks[i]:
 			"cria": _worker(sp, floors[0], main[2] * 0.3, INF, caste)
-			"forrajear": _worker(sp, floors[0], 0.0, INF, caste, out + PackedVector3Array([_food_spot(c)]), Color(0.85, 0.55, 0.1))
+			"forrajear", "explorar": _forager(sp, caste, out)
 			"basura": _worker(sp, floors[0], 0.0, INF, caste, out + PackedVector3Array([BIN]), Color(0.25, 0.18, 0.1))
-			"explorar": _worker(sp, Vector3(0, -0.0077, 0), 0.04, 0.03, caste)
 			_:
 				if i % 4 == 3: # van y vienen por el puente entre módulos
 					_worker(sp, floors[0], 0.0, INF, caste, cross)
@@ -442,6 +451,93 @@ func _queen(c: Dictionary, sp: Dictionary, home: Vector3, radius: float, bz: flo
 		q.set_process(false)
 		q.rotation.z = PI # patas arriba
 		q.position.y = dead_y
+
+
+## Forrajera o exploradora: sale por `route` (del nido a la puerta de la arena) y busca comida libremente.
+## La mitad empiezan ya en la arena, buscando; las otras, en un punto del camino.
+func _forager(sp: Dictionary, caste: String, route: PackedVector3Array) -> void:
+	var w := Ant.new().setup(sp, caste, ARENA_DOOR, 0.0)
+	w.scale_factor = 1.0
+	w.forage(self, route, _rng.randf() < 0.5, _rng.randi() % route.size())
+	add_child(w)
+
+
+# ---------------------------------------------------------------- feromonas
+
+func _cell(p: Vector3) -> int:
+	var x := int((p.x - ARENA.position.x) / CELL)
+	var z := int((p.z - ARENA.position.y) / CELL)
+	var w := int(ARENA.size.x / CELL)
+	if x < 0 or z < 0 or x >= w or z >= int(ARENA.size.y / CELL):
+		return -1
+	return z * w + x
+
+
+## Las que vuelven con comida marcan el suelo por donde pasan.
+func pher_add(p: Vector3, amount: float) -> void:
+	if _pher.is_empty():
+		_pher.resize(int(ARENA.size.x / CELL) * int(ARENA.size.y / CELL))
+	var i := _cell(p)
+	if i >= 0:
+		_pher[i] = minf(_pher[i] + amount, 4.0)
+
+
+func pher_at(p: Vector3) -> float:
+	var i := _cell(p)
+	return _pher[i] if i >= 0 and not _pher.is_empty() else 0.0
+
+
+## Comida que se ve desde `p` (la más cercana a menos de `r`), o [].
+func food_near(p: Vector3, r: float) -> Array:
+	var best := []
+	for f in _foods:
+		var d := Vector2(f[0].x - p.x, f[0].z - p.z).length()
+		if d < r:
+			r = d
+			best = f
+	return best
+
+
+func _build_trail(floor_y: float) -> void:
+	_trail = MultiMesh.new()
+	_trail.transform_format = MultiMesh.TRANSFORM_3D
+	_trail.use_colors = true
+	var q := BoxMesh.new()
+	q.size = Vector3(CELL, 0.0002, CELL)
+	_trail.mesh = q
+	_trail.instance_count = int(ARENA.size.x / CELL) * int(ARENA.size.y / CELL)
+	_trail.visible_instance_count = 0
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = _trail
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.position.y = floor_y + 0.0003
+	add_child(mmi)
+
+
+## Cada cuarto de segundo: el rastro se evapora y se dibuja (más intenso, más morado).
+func _process(delta: float) -> void:
+	_trail_t += delta
+	if _pher.is_empty() or _trail_t < 0.25:
+		return
+	var fade := exp(-_trail_t / PHER_LIFE)
+	_trail_t = 0.0
+	var w := int(ARENA.size.x / CELL)
+	var n := 0
+	var draw := _trail != null and is_instance_valid(_trail)
+	for i in _pher.size():
+		_pher[i] *= fade
+		if draw and _pher[i] > 0.05:
+			var pos := Vector3(ARENA.position.x + (i % w + 0.5) * CELL, 0, ARENA.position.y + (i / w + 0.5) * CELL)
+			_trail.set_instance_transform(n, Transform3D(Basis(), pos))
+			_trail.set_instance_color(n, Color(0.55, 0.2, 0.85, clampf(_pher[i] * 0.5, 0.3, 0.85)))
+			n += 1
+	if draw:
+		_trail.visible_instance_count = n
 
 
 func _worker(sp: Dictionary, home: Vector3, radius: float, bz: float, caste := "obrera",

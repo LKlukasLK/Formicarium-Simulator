@@ -3,6 +3,7 @@ extends Node
 
 const Colony := preload("res://scripts/colony.gd")
 const Bug := preload("res://scenes/ant/bug.gd")
+const Ant := preload("res://scenes/ant/ant.gd")
 
 
 func col(workers: int, tube := "tubo_16") -> Dictionary:
@@ -147,5 +148,28 @@ func _ready() -> void:
 	var stored: Dictionary = JSON.parse_string(JSON.stringify(hunt)) # se guarda en la partida tal cual
 	Colony.upgrade(stored)
 	assert(stored.bugs.size() == 1 and stored.dish > 0.0)
+	# Rastro de verdad: las que encuentran comida vuelven marcando, y el rastro queda entre comida y puerta
+	var trail := col(30); trail.home = "yeso"; trail.slot = 1; trail.sugar = 0.0; trail.leftover = -1.0
+	trail.water_left = 99.0; trail.water_total = 99.0; trail.hibernating = false
+	g.colonies = [trail]
+	house._process(0.0)
+	var view = house.tubes[1]
+	var foragers: Array = view.get_children().filter(func(n): return n is Ant and n.mode != "")
+	assert(foragers.size() >= 3, "salen a buscar: %d" % foragers.size())
+	var found := 0
+	for t in 600: # 5 minutos de juego a pasos de medio segundo
+		for w in foragers:
+			w._process(0.5)
+			if w.mode == "volver" and w._carry.visible: found += 1
+		view._process(0.5)
+	var on_line := 0.0
+	var off_line := 0.0
+	var sugar := Vector3(-0.03, 0, 0.01)
+	for k in 10: # a lo largo de la recta azúcar → puerta frente a la esquina contraria
+		var p: Vector3 = sugar.lerp(view.ARENA_DOOR, (k + 2) / 13.0)
+		on_line += view.pher_at(p) + view.pher_at(p + Vector3(0.002, 0, 0)) + view.pher_at(p - Vector3(0, 0, 0.002))
+		off_line += view.pher_at(Vector3(0.05 - k * 0.003, 0, 0.028)) * 3.0
+	assert(found > 0, "alguna encuentra el azúcar")
+	assert(on_line > 0.5 and on_line > off_line * 3.0, "rastro: %f en la recta, %f fuera" % [on_line, off_line])
 	print("OK hormiguero")
 	get_tree().quit()

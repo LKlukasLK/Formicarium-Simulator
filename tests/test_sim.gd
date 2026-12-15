@@ -101,7 +101,7 @@ func _ready() -> void:
 	c.brood = [{"s": "larva", "p": 0.1}]
 	g.colonies = [c]
 	house._process(0.0)
-	var on_route: int = house.tubes[0].get_children().filter(func(n): return n is Ant and not n.path.is_empty()).size()
+	var on_route: int = house.tubes[0].get_children().filter(func(n): return n is Ant and (not n.path.is_empty() or n.mode != "")).size()
 	var bigs: int = house.tubes[0].get_children().filter(func(n): return n is Ant and n.caste == "mayor").size()
 	assert(on_route >= 8 and bigs >= 5, "forrajeras/basureras: %d, mayores: %d" % [on_route, bigs])
 	print("OK simulación")
