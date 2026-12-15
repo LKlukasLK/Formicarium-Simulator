@@ -933,8 +933,13 @@ func sell_capture(i: int) -> float:
 	return p
 
 
-func save_game() -> void:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
+# Escribe en un .tmp y luego lo renombra: si el juego se cierra a medias, la partida anterior sigue intacta.
+func save_game() -> bool:
+	var tmp := save_path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		push_error("No se pudo guardar: %s" % error_string(FileAccess.get_open_error()))
+		return false
 	f.store_string(JSON.stringify({"seed": world_seed, "year": year, "day": day,
 		"hour": hour, "rained_yesterday": rained_yesterday,
 		"captured": captured, "discovered": discovered,
@@ -945,6 +950,8 @@ func save_game() -> void:
 		"reputation": reputation, "requests": requests, "offers": offers, "offers_day": offers_day,
 		"demand": demand, "stock": stock, "stock_day": stock_day, "auction": auction,
 		"breed_points": breed_points, "hybrids_bred": hybrids_bred, "cross": cross}))
+	f.close()
+	return DirAccess.rename_absolute(tmp, save_path) == OK
 
 
 func load_game() -> bool:

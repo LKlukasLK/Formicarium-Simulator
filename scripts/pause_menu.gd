@@ -89,8 +89,7 @@ func _build_card() -> void:
 
 	_button(col, "Continuar", close)
 	_button(col, "Guardar partida", func():
-		GameState.save_game()
-		message.text = "Partida guardada")
+		message.text = "Partida guardada" if GameState.save_game() else "No se pudo guardar la partida")
 	_button(col, "Cargar partida", func():
 		message.text = "Partida cargada" if GameState.load_game() else "No hay partida guardada"
 		_refresh_info())

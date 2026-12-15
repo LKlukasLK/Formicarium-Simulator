@@ -275,8 +275,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_F1:
 			controls.visible = not controls.visible
 		KEY_F5:
-			GameState.save_game()
-			toast("Partida guardada", "exito")
+			if GameState.save_game():
+				toast("Partida guardada", "exito")
+			else:
+				toast("No se pudo guardar la partida", "aviso")
 		KEY_F9:
 			if GameState.load_game():
 				toast("Partida cargada", "exito")
