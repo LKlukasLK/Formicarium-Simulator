@@ -41,6 +41,7 @@ func build(cam: Camera3D) -> void:
 	_left.rotation = Vector3(0.1, -0.35, -0.25)
 	_lupa(_right)
 	_body.material_override = _mat
+	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY # no se ve el cuerpo, solo las manos; la sombra sí queda
 	add_child(_body)
 	_rebuild_body(0.0, 0.0, -0.05, -0.05)
 
