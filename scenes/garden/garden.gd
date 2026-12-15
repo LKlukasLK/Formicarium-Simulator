@@ -26,7 +26,7 @@ const ANT_AIM_ANGLE := 0.12
 const CAPTURE_REACH := 1.2 # hay que estar cerca para acercar el bote
 const CONTROLS := """Clic  mirar con el ratón       Esc  menú de pausa
 WASD  andar       C  agacharse       Rueda / Z X  lupa
-E  levantar piedras y macetas · en casa: montar tubo, meter reina o cuidar
+E  levantar piedras y macetas · en casa: montar tubo, meter reina o cuidar · V  observar de cerca
 F  capturar una hormiga       L  flexo       M  manta térmica
 Tab  enciclopedia y botes       T  tienda       J  misiones (elegir objetivo)       O  ocultar objetivo       K  cruces
 P  pausa       + / -  velocidad del tiempo       F5  guardar       F9  cargar"""
@@ -188,7 +188,7 @@ func _process(delta: float) -> void:
 	var menu_open: bool = encyclopedia.visible or shop.visible or missions.visible or crosses.visible or ending.visible or house.panel.visible \
 		or dialogue.visible or market.visible or board.visible or Hud.pause_open()
 	var inside := house.contains(player.global_position)
-	player.set_physics_process(not capture.active() and not menu_open)
+	player.set_physics_process(not capture.active() and not menu_open and not house.observing())
 	Hud.set_game(not menu_open or Hud.pause_open())
 	Hud.set_magnifier(player.cam.fov <= 30.0)
 	if player.cam.fov <= 30.0:
@@ -269,6 +269,9 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if Hud.pause_open():
 		return # el menú de pausa se encarga
+	if house.observing():
+		house.observe_input(event)
+		return
 	if event is InputEventMouseButton and event.pressed and not house.panel.visible and not dialogue.visible and not market.visible and not board.visible:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -331,7 +334,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE: Hud.open_pause()
 			KEY_Z: player.zoom_by(1.3)
 			KEY_X: player.zoom_by(1.0 / 1.3)
-			KEY_E, KEY_L, KEY_M:
+			KEY_E, KEY_L, KEY_M, KEY_V:
 				if house.contains(player.global_position):
 					house.handle_key(event.keycode)
 					return

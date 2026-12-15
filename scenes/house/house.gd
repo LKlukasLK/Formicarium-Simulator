@@ -37,6 +37,9 @@ var trophy: Node3D # la prismática bajo campana, al acabar los cruces
 const HYBRIDS := preload("res://data/hybrids.gd")
 var lamp: SpotLight3D
 var _setup := {"tube": "tubo_16", "water": "media", "cotton": "apretado"}
+var obs_cam := Camera3D.new() # vista de observación [V]
+var obs_slot := -1
+var _orbit := Vector3.ZERO # giro, inclinación, distancia de la vista de observación
 
 
 func _ready() -> void:
@@ -47,6 +50,9 @@ func _ready() -> void:
 		t.transform = slot_xform(i)
 		add_child(t)
 		tubes.append(t)
+	obs_cam.near = 0.005 # el tubo mide 15 cm: hay que poder acercarse mucho
+	obs_cam.fov = 45.0
+	add_child(obs_cam)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	panel.visible = false
@@ -385,6 +391,9 @@ func _process(_delta: float) -> void:
 
 ## Estado y aviso del HUD cuando estás dentro (lo llama el jardín).
 func update_hud(delta: float, menu_open: bool) -> void:
+	if observing():
+		_update_observation(delta)
+		return
 	var status := "Casa · estante %s%s · flexo %s" % [temp_text(),
 		(" · manta %s" % ("puesta" if GameState.manta_on else "quitada")) if GameState.has_item("manta") else "",
 		"encendido" if GameState.lamp_on else "apagado"]
@@ -401,7 +410,7 @@ func update_hud(delta: float, menu_open: bool) -> void:
 		elif c.queen == "":
 			prompt = "%s   [E] Meter una reina" % Colony.summary(c)
 		else:
-			prompt = "%s   [E] Cuidar" % Colony.summary(c, lupa)
+			prompt = "%s   [E] Cuidar   [V] Observar" % Colony.summary(c, lupa)
 			if lupa and not c.covered:
 				GameState.disturb(s, delta) # mirar de cerca las molesta
 				status += "\n" + Colony.health(c) + (" · HR %d %%" % Colony.humidity(c) if GameState.has_item("termohigro") else "")
@@ -425,8 +434,89 @@ func handle_key(key: Key) -> bool:
 				open_slot(s)
 			else:
 				show_toast("Acércate al escritorio y apunta con la mirilla a un hueco del estante", "aviso")
+		KEY_V:
+			var s := aimed_slot()
+			if s >= 0 and GameState.colony_at(s).get("queen", "") != "":
+				observe(s)
+			else:
+				show_toast("Apunta a un tubo u hormiguero con reina para observarlo", "aviso")
 		_: return false
 	return true
+
+
+# ---------------------------------------------------------------- vista de observación [V]
+
+## Encuadre de cada tipo: [punto a mirar (en el hueco), giro, inclinación, distancia].
+static func observe_frame(c: Dictionary) -> Array:
+	var nest_mid := Vector3(0, TubeView.DESK, TubeView.NEST_Z / 2.0) # hormiguero y zona de forrajeo a la vez
+	if c.home == "tubo":
+		if c.moving != "": # mudanza: tubo y hormiguero
+			return [nest_mid, 0.0, 0.9, 0.32]
+		return [Vector3.ZERO, 0.0, 0.3, 0.2] # de lado, a lo largo del tubo
+	match c.home:
+		"colgante": # de frente al panel, con la zona de forrajeo abajo
+			return [Vector3(0, TubeView.HANG_Y0 + TubeView.HANG_SIZE.y * 0.3, TubeView.HANG_Z / 2.0), 0.0, 0.3, 0.5]
+		"puentes": # desde arriba, los dos módulos y los puentes
+			return [nest_mid, 0.0, 1.3, 0.48]
+	return [nest_mid, 0.0, 1.3, 0.42] # yeso y acrílico: casi desde arriba
+
+
+func observing() -> bool:
+	return obs_slot >= 0
+
+
+func observe(s: int) -> void:
+	var f := observe_frame(GameState.colony_at(s))
+	obs_slot = s
+	_orbit = Vector3(f[1], f[2], f[3])
+	_place_obs_cam()
+	obs_cam.make_current()
+	Hud.crosshair.visible = false # la mirilla taparía el centro de la vista
+	Hud.set_prompt("")
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func stop_observing() -> void:
+	obs_slot = -1
+	player.cam.make_current()
+	Hud.crosshair.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Ratón: arrastrar gira alrededor, rueda acerca y aleja. V o Esc salen.
+func observe_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_V, KEY_ESCAPE]:
+		stop_observing()
+		return
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		_orbit.x = clampf(_orbit.x - event.relative.x * 0.006, -1.3, 1.3)
+		_orbit.y = clampf(_orbit.y + event.relative.y * 0.006, 0.05, 1.5)
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_orbit.z = maxf(0.06, _orbit.z / 1.12)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_orbit.z = minf(0.7, _orbit.z * 1.12)
+	else:
+		return
+	_place_obs_cam()
+
+
+func _place_obs_cam() -> void:
+	var t: Node3D = tubes[obs_slot]
+	var target: Vector3 = t.to_global(observe_frame(GameState.colony_at(obs_slot))[0])
+	var off := Basis.from_euler(Vector3(-_orbit.y, _orbit.x, 0)) * Vector3(0, 0, _orbit.z) # la cara de delante mira a +z
+	obs_cam.global_position = target + t.global_basis * off
+	obs_cam.look_at(target, Vector3.UP)
+
+
+func _update_observation(delta: float) -> void:
+	var c := GameState.colony_at(obs_slot)
+	if c.is_empty() or c.queen == "":
+		stop_observing()
+		return
+	GameState.disturb(obs_slot, delta) # como con la lupa: mirar de cerca las molesta (salvo con cartón)
+	Hud.set_status("Observando · arrastra para girar · rueda para acercar · V o Esc para salir\n"
+		+ Colony.summary(c, true) + "\n" + Colony.health(c))
 
 
 ## Con lupa (zoom) se ve todo el detalle del tubo, pero las estresa.

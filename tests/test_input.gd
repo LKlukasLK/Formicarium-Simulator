@@ -90,6 +90,14 @@ func _ready() -> void:
 	await _key(KEY_E)
 	await _click(_button(house.panel, "Lasius"))
 	assert(g.colonies[0].queen == "viva", "clic en la reina la mete en el tubo")
+	# Vista de observación: V con la mirilla en el tubo, V otra vez para volver
+	await _key(KEY_V)
+	assert(house.observing() and house.obs_cam.current, "V abre la vista de observación")
+	var watch_from: Vector3 = p.global_position
+	await _key(KEY_W)
+	assert(p.global_position.is_equal_approx(watch_from), "observando, el jugador no anda")
+	await _key(KEY_V)
+	assert(not house.observing() and p.cam.current, "V vuelve a la vista normal")
 	# Mesa de cruces (cruces, fase 2): llega a casa, se apunta y E abre su menú
 	g.inventory["mesa_cruces"] = 1
 	await get_tree().process_frame
