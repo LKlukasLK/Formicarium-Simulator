@@ -203,21 +203,21 @@ func _hedges() -> void:
 		var c: Vector3 = part[0]
 		var size: Vector3 = part[1]
 		var n: Vector3 = part[2]
-		_box(c, size * 0.96, core)
+		_box(c, size - Vector3(0.2, 0.1, 0.2), core) # metido hacia dentro: las hojas lo tapan
 		var along := Vector3(absf(n.z), 0, absf(n.x)) # dirección a lo largo del seto
 		var length: float = size.x if n.z != 0.0 else size.z
-		for k in int(length * 1.4 * 22.0): # cara interior
+		for k in int(length * 1.4 * 45.0): # cara interior, en dos capas para que no se vea el núcleo
 			var p := c + along * _rng.randf_range(-0.5, 0.5) * length + Vector3(0, _rng.randf_range(-0.7, 0.68), 0) \
-				+ n * (0.4 + _rng.randf_range(-0.04, 0.06))
+				+ n * (0.4 + _rng.randf_range(-0.12, 0.06))
 			cards.append([p, n])
-		for k in int(length * 0.8 * 22.0): # cara de arriba
+		for k in int(length * 0.8 * 40.0): # cara de arriba
 			var depth: Vector3 = n * _rng.randf_range(-0.4, 0.4)
 			cards.append([c + along * _rng.randf_range(-0.5, 0.5) * length + depth + Vector3(0, 0.7 + _rng.randf_range(-0.03, 0.05), 0), Vector3.UP])
 	var mm := _multimesh(_card(0.38), true)
 	mm.instance_count = cards.size()
 	for i in cards.size():
 		var nrm: Vector3 = cards[i][1]
-		mm.set_instance_transform(i, Transform3D(_facing(nrm, 0.7).scaled(Vector3.ONE * _rng.randf_range(0.7, 1.2)), cards[i][0]))
+		mm.set_instance_transform(i, Transform3D(_facing(nrm, 0.45).scaled(Vector3.ONE * _rng.randf_range(0.7, 1.2)), cards[i][0]))
 		var top: bool = cards[i][1] == Vector3.UP
 		mm.set_instance_color(i, Color(0.17, 0.33, 0.1).lightened(_rng.randf_range(-0.1, 0.14) + (0.08 if top else 0.0)))
 	_add_mm(mm, _cluster_material(), true)
@@ -295,14 +295,14 @@ func _segment(a: Vector3, b: Vector3, r0: float, r1: float, mat: Material) -> vo
 ## Arbusto redondo suelto.
 func _bush(p: Vector3, r: float) -> void:
 	var core := SphereMesh.new()
-	core.radius = r * 0.85
-	core.height = r * 1.5
-	_mesh(core, _plain(Color(0.08, 0.15, 0.05)), p + Vector3(0, r * 0.65, 0))
+	core.radius = r * 0.6 # pequeño y dentro de las hojas: si no, se ve una bola lisa
+	core.height = r * 1.1
+	_mesh(core, _plain(Color(0.08, 0.15, 0.05)), p + Vector3(0, r * 0.6, 0))
 	var mm := _multimesh(_card(0.4), true)
-	mm.instance_count = int(r * r * 260)
+	mm.instance_count = int(r * r * 600)
 	for i in mm.instance_count:
 		var d := Vector3(_rng.randfn(0, 1), absf(_rng.randfn(0, 0.8)) + 0.1, _rng.randfn(0, 1)).normalized()
-		var c := p + Vector3(0, r * 0.5, 0) + d * Vector3(r, r * 0.85, r) * _rng.randf_range(0.85, 1.05)
+		var c := p + Vector3(0, r * 0.5, 0) + d * Vector3(r, r * 0.85, r) * sqrt(_rng.randf_range(0.35, 1.1)) # capas: más hojas fuera que dentro
 		mm.set_instance_transform(i, Transform3D(_facing(d, 0.8).scaled(Vector3.ONE * _rng.randf_range(0.7, 1.1)), c))
 		mm.set_instance_color(i, Color(0.17, 0.34, 0.1).lightened(_rng.randf_range(-0.08, 0.14)) * clampf(0.7 + d.y * 0.5, 0.65, 1.15))
 	_add_mm(mm, _cluster_material(), true)
