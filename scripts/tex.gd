@@ -188,7 +188,7 @@ static func lathe(profile: PackedVector2Array, segments := 24) -> ArrayMesh:
 				Vector3(cos(a1) * p1.x, p1.y, sin(a1) * p1.x), Vector3(cos(a0) * p1.x, p1.y, sin(a0) * p1.x)]
 			var uv := [Vector2(float(i) / segments, v0), Vector2(float(i + 1) / segments, v0),
 				Vector2(float(i + 1) / segments, v1), Vector2(float(i) / segments, v1)]
-			for t in [0, 2, 1, 0, 3, 2]:
+			for t in [0, 1, 2, 0, 2, 3]: # caras hacia fuera: al revés solo se veía el interior y la pieza parecía cortada
 				st.set_uv(uv[t] * Vector2(3, 1))
 				st.add_vertex(q[t])
 	st.generate_normals()
