@@ -80,6 +80,7 @@ var hybrids_bred: Array = [] # especies híbridas que ya has conseguido criar
 var cross := {} # cruce en la mesa: {"id", "start", "days"}; "ready" cuando la reina híbrida ya ha nacido
 var stats := {"captures": 0, "queens": 0, "tubes": 0, "hib_ok": 0, "flights": 0, "sold": 0, "requests": 0, "bought": 0, "auctions": 0}
 var missions_done: Array = []
+var tracked := "" # misión elegida en el diario [J] para verla en pantalla; "" = la siguiente sin hacer
 var flight_boost: Dictionary = {} # especie → día total en que caen las reinas de tus alados
 
 
@@ -114,7 +115,7 @@ func new_game() -> void:
 	money = START_MONEY; inventory = {}; orders = []
 	colonies = []; lamp_on = true; manta_on = true
 	stats = {"captures": 0, "queens": 0, "tubes": 0, "hib_ok": 0, "flights": 0, "sold": 0, "requests": 0, "bought": 0, "auctions": 0}
-	missions_done = []; flight_boost = {}
+	missions_done = []; flight_boost = {}; tracked = ""
 	tutorial = -1; tut_flags = [] # el menú lo enciende si eliges jugar con tutorial
 	friends = {}
 	reputation = 0; requests = []; offers = []; offers_day = -1
@@ -196,10 +197,21 @@ func check_tutorial() -> void:
 			mission_done.emit("Tutorial: ¡bien hecho! Siguiente paso: %s" % TUTORIAL[tutorial].text)
 
 
-## Objetivo actual: la primera misión sin hacer, con su pista.
-func objective() -> String:
+## Misión que sale en pantalla: la elegida en el diario si sigue sin hacer; si no, la primera sin hacer.
+func objective_id() -> String:
+	if tracked != "" and tracked not in missions_done:
+		return tracked
 	for m in MISSIONS.MISSIONS:
 		if m.id not in missions_done:
+			return m.id
+	return ""
+
+
+## Objetivo actual con su pista.
+func objective() -> String:
+	var id := objective_id()
+	for m in MISSIONS.MISSIONS:
+		if m.id == id:
 			return "%s — %s" % [m.text, m.hint]
 	return "¡Has completado todas las misiones!"
 
@@ -946,7 +958,7 @@ func save_game() -> bool:
 		"money": money, "inventory": inventory, "orders": orders, "botes_max": botes_max,
 		"colonies": colonies, "lamp_on": lamp_on, "manta_on": manta_on,
 		"stats": stats, "missions_done": missions_done, "flight_boost": flight_boost,
-		"tutorial": tutorial, "tut_flags": tut_flags, "friends": friends,
+		"tutorial": tutorial, "tut_flags": tut_flags, "tracked": tracked, "friends": friends,
 		"reputation": reputation, "requests": requests, "offers": offers, "offers_day": offers_day,
 		"demand": demand, "stock": stock, "stock_day": stock_day, "auction": auction,
 		"breed_points": breed_points, "hybrids_bred": hybrids_bred, "cross": cross}))
@@ -993,6 +1005,7 @@ func load_game() -> bool:
 	hybrids_bred = data.get("hybrids_bred", [])
 	cross = data.get("cross", {})
 	tut_flags = data.get("tut_flags", [])
+	tracked = str(data.get("tracked", ""))
 	for c in colonies:
 		Colony.upgrade(c)
 		c.slot = int(c.slot) # JSON guarda los números como decimales

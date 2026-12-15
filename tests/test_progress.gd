@@ -21,6 +21,15 @@ func _ready() -> void:
 	assert(is_equal_approx(g.money, g.START_MONEY + 5.0 + 10.0), "5 de especie nueva + 5 + 5 de misiones")
 	assert(g.objective().begins_with("Compra un tubo"))
 
+	# Elegir en el diario qué misión sale en pantalla; se guarda y, al cumplirla, vuelve a la siguiente
+	g.tracked = "vender"
+	assert(g.objective().begins_with("Vende una colonia"), "sale la misión elegida")
+	g.save_game(); g.tracked = ""; g.load_game()
+	assert(g.objective_id() == "vender", "la misión elegida se guarda")
+	g.missions_done.append("vender")
+	assert(g.objective().begins_with("Compra un tubo"), "cumplida la elegida, sale la siguiente sin hacer")
+	g.missions_done.erase("vender"); g.tracked = ""
+
 	# Balda extra
 	g.inventory = {"tubo_16": 2, "algodon": 2, "agua": 1}
 	assert(g.slot_list().size() == 6 and g.setup_tube(8, "tubo_16", "media", "apretado") != "")

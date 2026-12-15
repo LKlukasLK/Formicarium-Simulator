@@ -1,5 +1,5 @@
 extends Control
-## Diario de misiones (J): barra de progreso y una ficha por misión.
+## Diario de misiones (J): barra de progreso y una ficha por misión; [Seguir] elige la que sale en pantalla.
 
 const MISSIONS := preload("res://data/missions.gd")
 const UiTheme := preload("res://scripts/ui_theme.gd")
@@ -26,27 +26,32 @@ func _ready() -> void:
 	bar.add_theme_stylebox_override("fill", UiTheme.box(UiTheme.GOOD, 6, 0))
 	col.add_child(bar)
 	list.add_theme_constant_override("separation", 3)
-	col.add_child(list)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var scroll := ScrollContainer.new() # 21 misiones no caben: rueda del ratón para ver el resto
+	scroll.custom_minimum_size = Vector2(0, get_viewport_rect().size.y - 110)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.add_child(list)
+	col.add_child(scroll)
 
 
 func toggle() -> void:
 	visible = not visible
 	if visible:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # para pulsar [Seguir]
 		refresh()
 
 
 func refresh() -> void:
 	var g := GameState
-	title.text = "Diario de misiones   %d/%d   ·   [J] cerrar" % [g.missions_done.size(), MISSIONS.MISSIONS.size()]
+	title.text = "Diario de misiones   %d/%d   ·   [Seguir] la pones en pantalla   ·   [J] cerrar" % [g.missions_done.size(), MISSIONS.MISSIONS.size()]
 	bar.max_value = MISSIONS.MISSIONS.size()
 	bar.value = g.missions_done.size()
 	for ch in list.get_children():
 		ch.queue_free()
-	var next_shown := false
+	var shown := g.objective_id()
 	for m in MISSIONS.MISSIONS:
 		var done: bool = m.id in g.missions_done
-		var current := not done and not next_shown # la siguiente misión, destacada y con su pista
-		next_shown = next_shown or current
+		var current: bool = m.id == shown # la que sale en pantalla, destacada y con su pista
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", UiTheme.box(UiTheme.CARD, 8, 4,
 			UiTheme.ACCENT if current else UiTheme.BORDER, 2 if current else 1))
@@ -67,6 +72,16 @@ func refresh() -> void:
 		reward.text = "%d €" % m.reward
 		reward.add_theme_color_override("font_color", UiTheme.ACCENT)
 		row.add_child(reward)
+		if current:
+			var on := Label.new()
+			on.text = "En pantalla"
+			on.add_theme_color_override("font_color", UiTheme.GOOD)
+			row.add_child(on)
+		elif not done:
+			var follow := Button.new()
+			follow.text = "Seguir"
+			follow.pressed.connect(func(): g.tracked = m.id; refresh())
+			row.add_child(follow)
 		card.add_child(row)
 		list.add_child(card)
 

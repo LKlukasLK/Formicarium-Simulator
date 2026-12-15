@@ -28,7 +28,7 @@ const CONTROLS := """Clic  mirar con el ratón       Esc  menú de pausa
 WASD  andar       C  agacharse       Rueda / Z X  lupa
 E  levantar piedras y macetas · en casa: montar tubo, meter reina o cuidar
 F  capturar una hormiga       L  flexo       M  manta térmica
-Tab  enciclopedia y botes       T  tienda       J  misiones       K  cruces
+Tab  enciclopedia y botes       T  tienda       J  misiones (elegir objetivo)       O  ocultar objetivo       K  cruces
 P  pausa       + / -  velocidad del tiempo       F5  guardar       F9  cargar"""
 # La casa está en el jardín, en el lado este, con la puerta mirando al jardín (hacia -x).
 const HOUSE_POS := Vector3(36.0, 0.02, 19.5) # 2 cm por encima del suelo del jardín: sin parpadeos con el césped

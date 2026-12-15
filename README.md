@@ -21,7 +21,8 @@ Busca reinas en el jardín según la estación y el tiempo, críalas en casa en 
 | F | Capturar una hormiga |
 | L / M | Flexo / manta térmica |
 | Tab | Enciclopedia ([H] especies híbridas) |
-| T / J / K | Tienda / misiones / árbol de cruces |
+| T / J / K | Tienda / misiones (elige el objetivo con [Seguir]) / árbol de cruces |
+| O | Ocultar o mostrar el objetivo |
 | P, + / − | Pausa y velocidad del tiempo |
 | F5 / F9 | Guardar / cargar |
 

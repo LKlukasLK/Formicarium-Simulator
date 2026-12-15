@@ -32,6 +32,7 @@ var weather := Label.new()
 var objective_title := Label.new()
 var objective_text := Label.new()
 var objective_hint := Label.new()
+var objective_card := PanelContainer.new() # se oculta y se muestra con O
 var money := Label.new()
 var bottles := Label.new()
 var points := Label.new() # puntos de cría
@@ -227,7 +228,7 @@ func _process(delta: float) -> void:
 		" · llovió ayer" if g.rained_yesterday else ""]
 	weather_icon.kind = _weather_icon()
 	var obj := g.objective().split(" — ")
-	objective_title.text = "OBJETIVO   ·   [J] diario"
+	objective_title.text = "OBJETIVO   ·   [J] elegir   ·   [O] ocultar"
 	if g.tutorial >= 0:
 		var step: Dictionary = g.TUTORIAL[g.tutorial]
 		obj = PackedStringArray([step.text, step.hint])
@@ -274,6 +275,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			GameState.paused = not GameState.paused
 		KEY_F1:
 			controls.visible = not controls.visible
+		KEY_O:
+			objective_card.visible = not objective_card.visible
 		KEY_F5:
 			if GameState.save_game():
 				toast("Partida guardada", "exito")
@@ -309,7 +312,7 @@ func _build_clock() -> void:
 
 
 func _build_objective() -> void:
-	var card := PanelContainer.new()
+	var card := objective_card
 	card.position = Vector2(16, 124)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 2)
