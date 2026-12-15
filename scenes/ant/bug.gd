@@ -17,7 +17,8 @@ var _rng := RandomNumberGenerator.new()
 
 func setup(kind_: String, area_: Rect2, floor_y_: float, dead_: bool, seed_: int) -> Node3D:
 	kind = kind_
-	area = area_
+	var sz: Vector3 = BUGS[kind].size
+	area = area_.grow(-maxf(sz.x * 0.5, sz.z * (2.7 if kind == "arana" else 1.5))) # que las patas no atraviesen el cristal
 	floor_y = floor_y_
 	dead = dead_
 	_rng.seed = seed_
