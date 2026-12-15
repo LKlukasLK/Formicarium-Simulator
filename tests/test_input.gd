@@ -54,7 +54,7 @@ func _ready() -> void:
 	# La casa está en el mismo jardín: se entra andando por la puerta
 	var house = garden.house
 	var p = garden.player
-	var door_out: Vector3 = house.to_global(Vector3(0.9, 0, 3.4))
+	var door_out: Vector3 = house.to_global(Vector3(0.9, 0, 4.5)) # antes del escalón
 	var d: Vector3 = house.to_global(Vector3(0.9, 0, 1.0)) - door_out
 	p.position = door_out
 	p.rotation.y = atan2(-d.x, -d.z)

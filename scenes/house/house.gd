@@ -176,7 +176,7 @@ func _build_outside() -> void:
 		var along_x: bool = side.z != 0.0
 		var size := Vector3(out * 2.0 + 0.8, 0.03, 0.4) if along_x else Vector3(0.4, 0.03, out * 2.0)
 		_mesh_box(side * (out + 0.2) + Vector3(0, 0.012, 0), size, _paving())
-	_box(Vector3(DOOR.get_center().x, 0.04, out + 0.3), Vector3(1.3, 0.08, 0.6), Color(0.62, 0.6, 0.56), true) # escalón
+	_box(Vector3(DOOR.get_center().x, 0.04, out + 0.3), Vector3(1.3, 0.08, 0.6), Color(0.62, 0.6, 0.56), false) # escalón: sin choque, 10 cm de borde frenan al jugador como una pared
 	_box(Vector3(DOOR.get_center().x, 0.085, out + 0.3), Vector3(0.75, 0.012, 0.45), Color(0.42, 0.3, 0.18), false) # felpudo
 	var trim := Color(0.95, 0.95, 0.92)
 	var dz := out + 0.01
