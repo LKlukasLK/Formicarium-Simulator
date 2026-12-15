@@ -9,6 +9,7 @@ const MM := 0.001
 
 var kind := ""
 var dead := false
+var rotten := false # cazado hace días y sin limpiar: oscuro y verdoso
 var area := Rect2() # en x/z del padre
 var floor_y := 0.0
 var heading := 0.0
@@ -231,7 +232,7 @@ func _ell(pos: Vector3, r: Vector3, color: Color, parent: Node3D = self) -> void
 	sphere.rings = 7
 	var m := MeshInstance3D.new()
 	m.mesh = sphere
-	m.material_override = Tex.chitin(color)
+	m.material_override = Tex.chitin(color.darkened(0.55).lerp(Color(0.3, 0.33, 0.2), 0.3) if rotten else color)
 	m.scale = r * MM
 	m.position = pos * MM
 	parent.add_child(m)
@@ -250,7 +251,7 @@ func _chain(parent: Node3D, start: Vector3, pts: Array, radii: Array, color: Col
 		cyl.rings = 1
 		var m := MeshInstance3D.new()
 		m.mesh = cyl
-		m.material_override = Tex.chitin(color)
+		m.material_override = Tex.chitin(color.darkened(0.55).lerp(Color(0.3, 0.33, 0.2), 0.3) if rotten else color)
 		m.position = (a + b) / 2.0 * MM
 		m.basis = Basis(Quaternion(Vector3.UP, (b - a).normalized()))
 		parent.add_child(m)

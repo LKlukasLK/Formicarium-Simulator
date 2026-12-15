@@ -7,6 +7,7 @@ const Ant := preload("res://scenes/ant/ant.gd")
 const Tex := preload("res://scripts/tex.gd")
 const Colony := preload("res://scripts/colony.gd")
 const Bug := preload("res://scenes/ant/bug.gd")
+const Bugs := preload("res://data/bugs.gd")
 const L := 0.15 # largo del tubo (m)
 const WATER_LEN := {"poca": 0.03, "media": 0.045, "mucha": 0.08}
 const PLUG := 0.015
@@ -60,7 +61,7 @@ func refresh(c: Dictionary) -> void:
 		Colony.count(c, "huevo"), Colony.count(c, "larva"), Colony.count(c, "pupa"), mini(c.workers, MAX_SHOWN),
 		c.covered, c.mites, c.leftover >= 0.0, c.leftover > 2.0, c.workers > 0 and c.sugar < 0.3,
 		c.home, c.moving, int(c.move_p * 5.0), mini(c.majors, 10), int(minf(c.waste, 12.0) / 3.0), c.hibernating,
-		mini(c.alates, 8), c.bugs.map(func(b): return [b.k, b.dead]), c.dish > 0.0, c.dish >= 0.0])
+		mini(c.alates, 8), c.bugs.map(func(b): return [b.k, b.dead, ceili(b.food * 4.0), b.rot > Bugs.ROT_DAYS]), c.dish > 0.0, c.dish >= 0.0])
 	if sig == _sig:
 		return
 	_sig = sig
@@ -275,6 +276,9 @@ func _build_arena(c: Dictionary, sp: Dictionary) -> void:
 	for i in c.bugs.size(): # bichos sueltos: andan por la arena; los cazados, patas arriba
 		var b: Dictionary = c.bugs[i]
 		var bug := Bug.new().setup(b.k, Rect2(-0.062, -0.028, 0.124, 0.056), floor_y, b.dead, int(c.slot) * 31 + i)
+		if b.dead: # mengua según se lo comen; podrido, se queda oscuro
+			bug.scale = Vector3.ONE * (0.5 + 0.5 * b.food / Bugs.BUGS[b.k].food)
+			bug.rotten = b.rot > Bugs.ROT_DAYS
 		add_child(bug)
 		bugs.append(bug)
 	if c.queen != "viva":
@@ -299,8 +303,9 @@ func _build_arena(c: Dictionary, sp: Dictionary) -> void:
 		var rot: Color = Color(0.2, 0.15, 0.08) if c.leftover > 2.0 else Color(0.5, 0.35, 0.15)
 		_blob(0.004, Vector3(1.8, 0.8, 1), Vector3(0.02, floor_y + 0.002, -0.01), rot)
 		_foods.append([Vector3(0.02, ARENA_DOOR.y, -0.01), rot])
-	for bug in bugs: # los cazados también: se llevan trocitos
-		if bug.dead:
+	for i in bugs.size(): # los cazados también, mientras quede algo que comer: se llevan trocitos
+		var bug: Node3D = bugs[i]
+		if c.bugs[i].dead and c.bugs[i].food > 0.0:
 			_foods.append([Vector3(bug.position.x, ARENA_DOOR.y, bug.position.z), Color(0.35, 0.25, 0.15)])
 	for i in mini(int(c.waste), 14): # basurero
 		_blob(0.0015, Vector3(1.3, 0.7, 1), BIN + Vector3(_rng.randf_range(-0.006, 0.006), 0.0008, _rng.randf_range(-0.006, 0.006)),

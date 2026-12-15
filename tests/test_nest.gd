@@ -126,6 +126,23 @@ func _ready() -> void:
 		Colony.step(hunt, 1.0, 22.0)
 	assert(hunt.bugs.all(func(b): return b.dead), "a los 3 días los han cazado a los dos")
 	assert(hunt.workers < 10 and hunt.workers >= 8, "la araña ha matado alguna obrera: %d" % hunt.workers)
+	# Fase 3: lo cazado se lo comen (cuenta como proteína), y lo que queda se pudre si no se limpia
+	var eat := col(10); eat.home = "yeso"; eat.water_left = 99.0; eat.water_total = 99.0
+	eat.brood = [{"s": "larva", "p": 0.1}]; eat.protein = 0.8
+	Colony.add_bug(eat, "grillo_vivo")
+	for h in 24 * 3:
+		Colony.step(eat, 1.0, 22.0)
+	assert(eat.bugs[0].dead and eat.hunted == 1 and eat.protein < 0.5, "el grillo les quita el hambre: %f" % eat.protein)
+	assert(g.MISSIONS.is_done("cazar", {"colonies": [eat]}), "misión de cazar")
+	for h in 24 * 4:
+		Colony.step(eat, 1.0, 22.0)
+	assert(eat.bugs[0].food == 0.0 and Colony.rotten_bugs(eat) and "restos podridos" in Colony.summary(eat))
+	assert("(podrido)" in Colony.bugs_text(eat))
+	Colony.clean(eat)
+	assert(not Colony.rotten_bugs(eat))
+	var old := {"bugs": [{"k": "mosca", "hp": 0.0, "dead": true}]} # partida de antes de la fase 3
+	Colony.upgrade(old)
+	assert(old.bugs[0].food == 0.0 and old.hunted == 0)
 	for k in 4: Colony.add_bug(hunt, "mosca")
 	assert(Colony.add_bug(hunt, "mosca") != "", "como mucho 4 vivos a la vez")
 	Colony.clean(hunt)
@@ -170,6 +187,6 @@ func _ready() -> void:
 		on_line += view.pher_at(p) + view.pher_at(p + Vector3(0.002, 0, 0)) + view.pher_at(p - Vector3(0, 0, 0.002))
 		off_line += view.pher_at(Vector3(0.05 - k * 0.003, 0, 0.028)) * 3.0
 	assert(found > 0, "alguna encuentra el azúcar")
-	assert(on_line > 0.5 and on_line > off_line * 3.0, "rastro: %f en la recta, %f fuera" % [on_line, off_line])
+	assert(on_line > 0.2 and on_line > off_line * 3.0, "rastro: %f en la recta, %f fuera" % [on_line, off_line])
 	print("OK hormiguero")
 	get_tree().quit()

@@ -41,7 +41,7 @@ static func new_tube(slot: int, tube_id: String, water: String, cotton: String) 
 		"home": "tubo", "moving": "", "move_p": 0.0, "nest_water": 0.0, "nest_water_total": 0.0,
 		"majors": 0, "major_acc": 0.0, "waste": 0.0, "hibernating": false, "hib_days": 0.0, "fertility": 1.0,
 		"alates": 0, "alates_day": -1000,
-		"bugs": [], "bug_acc": 0.0, "dish": -1.0} # bichos sueltos en la zona de forrajeo y días de agua del bebedero (-1 = sin él)
+		"bugs": [], "bug_acc": 0.0, "dish": -1.0, "hunted": 0} # bichos sueltos en la zona de forrajeo y días de agua del bebedero (-1 = sin él)
 
 
 ## Añade los campos de la fase 7 a tubos de partidas anteriores.
@@ -50,6 +50,8 @@ static func upgrade(c: Dictionary) -> void:
 	for k in fresh:
 		if not c.has(k):
 			c[k] = fresh[k]
+	for b in c.bugs: # cazados en partidas de antes de que se comieran: ya están comidos
+		b.merge({"food": 0.0, "rot": 0.0})
 
 
 ## Moho por día según cómo se montó el tubo: lo ideal es agua media y algodón apretado.
@@ -178,7 +180,7 @@ static func step(c: Dictionary, hours: float, temp: float, lamp_on := false, mon
 		c.leftover += days
 
 	# ácaros: aparecen con restos podridos o moho, y se comen huevos
-	if (c.leftover > 2.0 or c.mold > 0.2 or c.waste > 8.0) and not fx.get("no_mites", false):
+	if (c.leftover > 2.0 or rotten_bugs(c) or c.mold > 0.2 or c.waste > 8.0) and not fx.get("no_mites", false):
 		# las obreras mayores y los soldados defienden el nido
 		c.mite_acc += 0.05 * days * (0.5 if c.majors > 0 else 1.0)
 		if c.mite_acc >= 1.0 and not c.mites:
@@ -254,7 +256,12 @@ static func step(c: Dictionary, hours: float, temp: float, lamp_on := false, mon
 ## araña mata obreras mientras vive. Los cazados quedan muertos en la arena hasta que se limpia.
 static func _hunt(c: Dictionary, days: float, ev: Array, sp_name: String) -> void:
 	for b in c.bugs:
-		if b.dead:
+		if b.dead: # se lo comen poco a poco: cuenta como proteína; lo que sobra se acaba pudriendo
+			b.rot += days
+			if b.food > 0.0 and c.workers > 0 and not c.hibernating:
+				var bite := minf(b.food, days * Bugs.EAT_PER_DAY)
+				b.food -= bite
+				c.protein = maxf(0.0, c.protein - bite)
 			continue
 		var d: Dictionary = Bugs.BUGS[b.k]
 		if c.workers > 0 and not c.hibernating:
@@ -269,6 +276,8 @@ static func _hunt(c: Dictionary, days: float, ev: Array, sp_name: String) -> voi
 				_warn(c, ev, "arana", "¡%s está matando obreras de %s!" % [d.a.capitalize(), sp_name])
 		if b.hp <= 0.0:
 			b.dead = true
+			b.food = d.food
+			c.hunted += 1
 			ev.append("Las obreras de %s han cazado %s." % [sp_name, d.a])
 	if not c.bugs.any(func(b): return not b.dead and Bugs.BUGS[b.k].bite > 0.0):
 		c.warned.erase("arana")
@@ -282,8 +291,13 @@ static func add_bug(c: Dictionary, kind: String) -> String:
 		return "Los bichos van en la zona de forrajeo: primero muda la colonia a un hormiguero"
 	if c.bugs.filter(func(b): return not b.dead).size() >= Bugs.MAX_LIVE:
 		return "Ya hay %d bichos vivos sueltos: espera a que los cacen" % Bugs.MAX_LIVE
-	c.bugs.append({"k": kind, "hp": Bugs.BUGS[kind].hp, "dead": false})
+	c.bugs.append({"k": kind, "hp": Bugs.BUGS[kind].hp, "dead": false, "food": 0.0, "rot": 0.0})
 	return ""
+
+
+## ¿Hay algún bicho cazado pudriéndose en la arena? Atrae ácaros, como los restos de grillo.
+static func rotten_bugs(c: Dictionary) -> bool:
+	return c.bugs.any(func(b): return b.dead and b.rot > Bugs.ROT_DAYS)
 
 
 ## Pone o rellena el bebedero de la zona de forrajeo.
@@ -301,7 +315,8 @@ static func fill_dish(c: Dictionary) -> String:
 static func bugs_text(c: Dictionary) -> String:
 	var t := ""
 	for dead in [false, true]:
-		var names: Array = c.bugs.filter(func(b): return b.dead == dead).map(func(b): return Bugs.BUGS[b.k].name.to_lower())
+		var names: Array = c.bugs.filter(func(b): return b.dead == dead).map(func(b): return Bugs.BUGS[b.k].name.to_lower() \
+			+ ("" if not dead else " (podrido)" if b.rot > Bugs.ROT_DAYS else " (comiéndoselo)" if b.food > 0.0 else " (restos)"))
 		if not names.is_empty():
 			t += (" · " if t != "" else "") + ("Cazados: " if dead else "Sueltos: ") + ", ".join(names)
 	if c.dish >= 0.0:
@@ -420,7 +435,7 @@ static func summary(c: Dictionary, inspect := true) -> String:
 		visible.append("moho")
 	if c.water_left <= 5.0:
 		visible.append("poca agua")
-	if c.leftover > 2.0:
+	if c.leftover > 2.0 or rotten_bugs(c):
 		visible.append("restos podridos")
 	if c.covered:
 		visible.append("tapado")

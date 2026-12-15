@@ -30,6 +30,8 @@ const MISSIONS := [
 		"hint": "Los sábados de 8 a 20 h Rosa subasta una colonia rara. Puja más que los vecinos."},
 	{"id": "hormiguero", "text": "Muda una colonia a un hormiguero", "reward": 20,
 		"hint": "Compra un hormiguero y conéctalo desde el menú del tubo."},
+	{"id": "cazar", "text": "Mira cómo tu colonia caza un bicho", "reward": 15,
+		"hint": "Compra un grillo vivo o una cochinilla, suéltalo en la zona de forrajeo y obsérvalo con [V]."},
 	{"id": "hibernar", "text": "Haz que una colonia hiberne bien", "reward": 20,
 		"hint": "De octubre a marzo, 60 días en el cuarto frío."},
 	{"id": "colonia100", "text": "Ten una colonia de 100 obreras", "reward": 30,
@@ -65,6 +67,7 @@ static func is_done(id: String, g) -> bool:
 		"comprar": return g.stats.bought >= 1
 		"subasta": return g.stats.auctions >= 1
 		"hibernar": return g.stats.hib_ok >= 1
+		"cazar": return cols.any(func(c): return c.get("hunted", 0) >= 1)
 		"colonia100": return cols.any(func(c): return c.workers >= 100)
 		"enciclopedia": return g.discovered.size() >= g.SPECIES.size()
 		"vuelo": return g.stats.flights >= 1
