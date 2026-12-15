@@ -1,0 +1,17 @@
+config_version=5
+
+[application]
+
+config/name="Criar Hormigas"
+run/main_scene="res://scenes/menu.tscn"
+config/features=PackedStringArray("4.3")
+
+[autoload]
+
+GameState="*res://autoload/game_state.gd"
+Sfx="*res://scripts/sfx.gd"
+Hud="*res://autoload/hud.gd"
+
+[rendering]
+
+textures/vram_compression/import_etc2_astc=true

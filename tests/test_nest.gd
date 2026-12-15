@@ -1,0 +1,119 @@
+extends Node
+# Ejecutar: godot --headless res://tests/test_nest.tscn
+
+const Colony := preload("res://scripts/colony.gd")
+
+
+func col(workers: int, tube := "tubo_16") -> Dictionary:
+	var c := Colony.new_tube(0, tube, "media", "apretado")
+	c.species = "lasius_niger"; c.queen = "viva"; c.fertile = true; c.laid = 15; c.workers = workers; c.age_h = 1000.0
+	return c
+
+
+## Simula días dando de comer cada día, como haría un buen cuidador.
+func care(c: Dictionary, days: int, lamp := false, temp := 25.0) -> Array:
+	var ev := []
+	for d in days:
+		Colony.feed(c, "miel"); Colony.feed(c, "grillos"); Colony.clean(c)
+		c.stress = 0.0
+		if c.home != "tubo" or c.moving != "":
+			Colony.water_nest(c)
+		for h in 24: ev.append_array(Colony.step(c, 1.0, temp, lamp))
+	return ev
+
+
+func _ready() -> void:
+	# Con comida la colonia sigue creciendo más allá de la primera puesta
+	var c := col(5, "tubo_20")
+	c.water_left = 1000.0
+	var ev := care(c, 90)
+	print("tubo de 20 mm tras 90 días: %d obreras (+%d de cría)" % [c.workers, c.brood.size()])
+	assert(c.laid > 30 and c.workers > 20, "crece")
+	assert(Colony.population(c) <= Colony.capacity(c), "no pasa de lo que cabe")
+	assert(ev.any(func(e): return "se queda pequeño" in e), "avisa de que el tubo es pequeño")
+
+	# Sin proteína la reina no pone más
+	c = col(5)
+	c.protein = 1.0
+	for h in 24 * 10: Colony.step(c, 1.0, 25.0)
+	assert(c.laid == 15, "sin proteína no hay puesta")
+
+	# Mudanza: oscuro y húmedo, más rápida que con luz
+	var dark := col(10); var lit := col(10)
+	assert(Colony.connect_nest(dark, "yeso") == "" and Colony.connect_nest(lit, "yeso") == "")
+	assert(Colony.connect_nest(dark, "yeso") != "", "no se conecta dos veces")
+	var days_dark := 0
+	while dark.home == "tubo" and days_dark < 60:
+		care(dark, 1); days_dark += 1
+	var days_lit := 0
+	while lit.home == "tubo" and days_lit < 60:
+		care(lit, 1, true); days_lit += 1
+	print("mudanza al yeso: %d días a oscuras, %d con el flexo" % [days_dark, days_lit])
+	assert(dark.home == "yeso" and days_dark <= 12 and days_lit > days_dark, "con luz tardan más")
+	assert(dark.water_total == 10.0 and dark.mold == 0.0, "en el hormiguero, agua y moho nuevos")
+
+	# El yeso se seca en ~10 días si no lo humedeces
+	c = col(10)
+	Colony.connect_nest(c, "yeso"); c.move_p = 0.99
+	ev = []
+	for h in 24 * 13: ev.append_array(Colony.step(c, 1.0, 22.0))
+	assert(c.home == "yeso" and c.water_left == 0.0 and ev.any(func(e): return "Humedécelo" in e))
+	assert(Colony.water_nest(c) == "" and c.water_left == 10.0)
+
+	# Capacidad y film rojo del acrílico
+	c = col(10); Colony.connect_nest(c, "acrilico"); c.move_p = 0.99
+	for h in 24: Colony.step(c, 1.0, 22.0)
+	assert(Colony.capacity(c) == 500)
+	var red := c; var tube := col(10)
+	red.stress = 0.0; tube.stress = 0.0
+	for h in 24 * 3:
+		Colony.step(red, 1.0, 22.0, true); Colony.step(tube, 1.0, 22.0, true)
+	assert(red.stress == 0.0 and tube.stress > 0.3, "el film rojo protege de la luz")
+
+	# GameState: hay que tener el hormiguero
+	var g := GameState
+	g.time_scale = 0.0
+	g.inventory = {"agua": 1}
+	g.colonies = [col(10)]
+	assert(g.connect_nest(0, "yeso") != "")
+	g.inventory["hormiguero_yeso"] = 1
+	assert(g.connect_nest(0, "yeso") == "" and not g.has_item("hormiguero_yeso"))
+	assert(g.buy("hormiguero_acrilico") != "Próximamente")
+
+	# Dibujo: tubo conectado y hormiguero
+	var house = load("res://scenes/house/house.tscn").instantiate()
+	add_child(house)
+	house._process(0.0)
+	var during: int = house.tubes[0].get_child_count()
+	g.colonies[0].move_p = 0.99
+	g.tick_colonies(24.0)
+	house._process(0.0)
+	assert(g.colonies[0].home == "yeso" and during > 10 and house.tubes[0].get_child_count() > 10)
+
+	# Parte 3: hormiguero colgante y con puentes
+	for kind in ["colgante", "puentes"]:
+		var k := col(10); assert(Colony.connect_nest(k, kind) == "")
+		k.move_p = 0.99
+		Colony.step(k, 24.0, 22.0)
+		assert(k.home == kind and Colony.capacity(k) == {"colgante": 400, "puentes": 800}[kind])
+		assert(Colony.health(k) != "" and Colony.WATER_ACTIONS.has(kind) and g.NESTS.has(kind))
+		assert(g.item(g.NESTS[kind]).price > 0.0, "se vende en la tienda")
+	var hang := col(10); hang.home = "colgante"; hang.water_left = 99.0; hang.water_total = 99.0
+	var plain := col(10)
+	for h in 24 * 2:
+		Colony.step(hang, 1.0, 22.0, true); Colony.step(plain, 1.0, 22.0, true)
+	assert(hang.stress < plain.stress, "la trasera de corcho: la luz molesta menos")
+	var br := col(10); br.home = "puentes"; br.water_left = 99.0; br.water_total = 99.0
+	var yeso := col(10); yeso.home = "yeso"; yeso.water_left = 99.0; yeso.water_total = 99.0
+	br.stress = 0.8; yeso.stress = 0.8
+	Colony.step(br, 24.0, 22.0); Colony.step(yeso, 24.0, 22.0)
+	assert(br.stress < yeso.stress, "con puentes se calman antes")
+	for kind in ["colgante", "puentes"]: # se dibujan, con hormigas, también mudándose
+		var k2 := col(12); k2.slot = 1; Colony.connect_nest(k2, kind)
+		g.colonies = [k2]
+		house._process(0.0)
+		var moving: int = house.tubes[1].get_child_count()
+		k2.move_p = 0.99; g.tick_colonies(24.0); house._process(0.0)
+		assert(k2.home == kind and moving > 20 and house.tubes[1].get_child_count() > 20, kind)
+	print("OK hormiguero")
+	get_tree().quit()

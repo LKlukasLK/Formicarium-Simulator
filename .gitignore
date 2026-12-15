@@ -1,0 +1,8 @@
+# Godot 4: caché de importación (se regenera al abrir el proyecto)
+.godot/
+# Ejecutables exportados
+build/
+*.exe
+*.x86_64
+*.zip
+*.tar.gz
