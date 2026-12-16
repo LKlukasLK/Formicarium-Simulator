@@ -85,6 +85,7 @@ func _ready() -> void:
 	player = Player.new()
 	player.position = SPAWN
 	add_child(player)
+	player.cam.make_current() # la cámara de observación de la casa entra antes y se quedaría como activa
 	house.player = player
 	_build_rain()
 	_build_ui()
